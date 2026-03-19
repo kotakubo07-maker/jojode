@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>JOJO GAME 修正版</title>
+<style>
+body { margin:0; overflow:hidden; background:black; }
+canvas { display:block; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+function resize(){
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+}
+resize();
+addEventListener("resize",resize);
+
+let gameState="start";
+
+let player, enemy;
+let standType=null;
+let keys={};
+
+let standOn=false;
+let fists=[];
+let bombs=[];
+let projectiles=[];
+
+let sheerCooldown=0;
+
+// ===== 初期化 =====
+function reset(){
+  player={x:100,y:300,hp:500,dir:1};
+  enemy={x:700,y:300,hp:1500};
+  fists=[];
+  bombs=[];
+  projectiles=[];
+  standOn=false;
+}
+
+// ===== スタンド名 =====
+function standName(t){
+  if(t==="world") return "ザ・ワールド";
+  if(t==="star") return "スタープラチナ";
+  if(t==="chariot") return "シルバーチャリオッツ";
+  if(t==="killer") return "キラークイーン";
+  if(t==="king") return "キング・クリムゾン";
+}
+
+// ===== 入力 =====
+document.addEventListener("keydown",e=>{
+  keys[e.key]=true;
+
+  if(gameState==="start"&&e.key==="Enter") gameState="select";
+
+  if(gameState==="play"&&e.key==="x"){
+    standOn=!standOn;
+  }
+
+  if(gameState==="play"&&e.key==="w"&&standOn){
+    projectiles.push({x:player.x,y:player.y,dir:player.dir});
+  }
+
+  if(gameState==="play"&&e.key==="r"&&sheerCooldown<=0){
+    bombs.push({x:player.x});
+    sheerCooldown=600;
+  }
+});
+document.addEventListener("keyup",e=>keys[e.key]=false);
+
+// ===== クリック =====
+canvas.addEventListener("click",e=>{
+  let r=canvas.getBoundingClientRect();
+  let mx=e.clientX-r.left;
+  let my=e.clientY-r.top;
+
+  if(gameState==="select"){
+    let cx=canvas.width/2-120;
+    let list=["world","star","chariot","killer","king"];
+    list.forEach((s,i)=>{
+      let y=200+i*60;
+      if(mx>cx&&mx<cx+240&&my>y&&my<y+50){
+        standType=s;
+        reset();
+        gameState="play";
+      }
+    });
+  }
+});
+
+// ===== 更新 =====
+function update(){
+  if(gameState!=="play") return;
+
+  player.dir = (enemy.x>player.x)?1:-1;
+
+  if(keys["ArrowRight"]) player.x+=5;
+  if(keys["ArrowLeft"]) player.x-=5;
+
+  if(Math.abs(player.x-enemy.x)<60){
+    player.hp-=0.5;
+  }
+
+  if(keys["z"]&&standOn){
+    fists.push({x:player.x+player.dir*40,y:player.y,life:15});
+    enemy.hp-=1;
+  }
+
+  projectiles.forEach(p=>{
+    p.x+=8*p.dir;
+    if(Math.abs(p.x-enemy.x)<20){
+      enemy.hp-=20;
+      p.hit=true;
+    }
+  });
+  projectiles=projectiles.filter(p=>!p.hit);
+
+  bombs.forEach(b=>{
+    if(enemy.x>b.x) b.x+=3;
+    if(enemy.x<b.x) b.x-=3;
+
+    if(Math.abs(b.x-enemy.x)<20){
+      enemy.hp-=500;
+      b.dead=true;
+    }
+  });
+  bombs=bombs.filter(b=>!b.dead);
+
+  fists.forEach(f=>f.life--);
+  fists=fists.filter(f=>f.life>0);
+
+  if(sheerCooldown>0) sheerCooldown--;
+
+  if(player.hp<=0||enemy.hp<=0){
+    gameState="end";
+  }
+}
+
+// ===== 描画 =====
+function draw(){
+
+  // スタート
+  if(gameState==="start"){
+    ctx.fillStyle="#fff7a8";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    ctx.fillStyle="black";
+    ctx.font="30px sans-serif";
+    ctx.fillText("ENTERでスタート",canvas.width/2-120,200);
+    return;
+  }
+
+  // 選択
+  if(gameState==="select"){
+    ctx.fillStyle="#66ccff";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    ctx.fillStyle="black";
+    ctx.font="26px sans-serif";
+    ctx.fillText("スタンドを選べ",canvas.width/2-120,150);
+
+    let cx=canvas.width/2-120;
+    let list=["ザ・ワールド","スタープラチナ","シルバーチャリオッツ","キラークイーン","キング・クリムゾン"];
+
+    list.forEach((t,i)=>{
+      let y=200+i*60;
+      ctx.strokeRect(cx,y,240,50);
+      ctx.fillText(t,cx+20,y+32);
+    });
+    return;
+  }
+
+  // 背景
+  ctx.fillStyle="#fff7a8";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  ctx.fillStyle="green";
+  ctx.fillRect(0,350,canvas.width,100);
+
+  // プレイヤー
+  ctx.fillStyle="blue";
+  ctx.fillRect(player.x,player.y,30,50);
+
+  // 炎オーラ
+  if(standOn){
+    for(let i=0;i<10;i++){
+      ctx.globalAlpha=0.3;
+      ctx.fillStyle="gold";
+      ctx.beginPath();
+      ctx.arc(player.x+15+(Math.random()-0.5)*40,player.y-10+(Math.random()-0.5)*60,10+Math.random()*10,0,Math.PI*2);
+      ctx.fill();
+      ctx.globalAlpha=1;
+    }
+  }
+
+  // 敵
+  ctx.fillStyle="red";
+  ctx.fillRect(enemy.x,enemy.y,30,50);
+
+  // ===== スタンド色 =====
+  if(standOn){
+    let sx=player.x-player.dir*50;
+    let sy=player.y-40;
+
+    let color="gold";
+    if(standType==="star") color="purple";
+    if(standType==="chariot") color="silver";
+    if(standType==="killer") color="#ffb6c1";
+    if(standType==="king") color="red";
+
+    ctx.fillStyle=color;
+    ctx.fillRect(sx,sy,30,50);
+  }
+
+  // 拳
+  ctx.fillStyle="pink";
+  fists.forEach(f=>{
+    ctx.globalAlpha=f.life/15;
+    ctx.fillRect(f.x,f.y,10,10);
+    ctx.globalAlpha=1;
+  });
+
+  // シアハ（青）
+  ctx.fillStyle="blue";
+  bombs.forEach(b=>{
+    ctx.fillRect(b.x,340,25,25);
+  });
+
+  // 弾
+  ctx.fillStyle="black";
+  projectiles.forEach(p=>{
+    ctx.fillRect(p.x,p.y,10,5);
+  });
+
+  // 終了
+  if(gameState==="end"){
+    ctx.fillStyle="black";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    ctx.fillStyle="white";
+    ctx.fillText(player.hp<=0?"YOU LOSE":"YOU WIN",300,200);
+  }
+}
+
+// ===== ループ =====
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+
+</script>
+</body>
+</html>
